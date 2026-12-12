@@ -35,6 +35,7 @@ const { createAccountsEngine } = require('./accounts');
 const { createProgressEngine } = require('./progress');
 const { createReportsEngine } = require('./reports');
 const { createAdsense } = require('./adsense');
+const seo = require('./seo');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -138,6 +139,9 @@ function servePage(req, res, filePath) {
     });
     // Google AdSense script: only on the main app (never the exam hall, live exams, print or admin)
     if (path.basename(filePath) === 'index.html') page = page.replace('<!--ADSENSE_HEAD-->', adsense.headHtml());
+    // Search engines: each exam's address gets its own title, description and share preview
+    const pagePath = new URL(req.url, 'http://x').pathname;
+    if (path.basename(filePath) === 'index.html' || seo.PAGES[pagePath.replace(/\/+$/, '') || '/']) page = seo.apply(page, req, pagePath);
     const out = Buffer.from(page);
     const etag = `"p-${crypto.createHash('sha1').update(out).digest('hex').slice(0, 16)}"`;
     const headers = {
@@ -270,6 +274,9 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 500, { status: 'ERROR' });
     }
   }
+
+  // 0b2. Search engines: robots.txt and sitemap.xml
+  if ((pathname === '/robots.txt' || pathname === '/sitemap.xml') && seo.handle(req, res, pathname)) return;
 
   // 0b3. Google AdSense: ads.txt and the admin's AdSense settings
   if (pathname === '/ads.txt' || pathname === '/api/admin/adsense') {

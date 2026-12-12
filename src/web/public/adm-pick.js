@@ -97,8 +97,37 @@
       <label class="adm-field adm-year"><span>সাল</span><select data-adm="year">${unit.sets.map(a => `<option value="${esc(a.code)}" ${a === set ? 'selected' : ''}>${esc(yearText(a))}</option>`).join('')}</select></label>
       <div class="adm-info"><b>${esc(ent.name)}${ent.units.length > 1 ? ` • ${esc(unit.label)}` : ''} • ${esc(yearText(set))}</b>
         <span>${bn(set.totalQuestions)} প্রশ্ন • ${bn(set.durationMin || set.durationMinutes)} মিনিট • ভুলে −${bn(Number(set.negativeMark).toFixed(2))}${set.patternBn ? ` • মানবণ্টন: ${esc(set.patternBn)}` : ''}</span></div>
-      <button type="button" class="adm-start" onclick="launchExamFromPastBank('ADMISSION','${esc(set.id)}')">▶ এই সালের পরীক্ষা দিন</button>
+      ${set.totalQuestions > QUICK_N + 5 ? `<button type="button" class="adm-start adm-quick" onclick="AdmPick.quick('${esc(set.id)}')">⚡ ${bn(QUICK_N)} প্রশ্নের ছোট পরীক্ষা • ${bn(quickMinutes(set))} মিনিট</button>` : ''}
+      <button type="button" class="adm-start ${set.totalQuestions > QUICK_N + 5 ? 'adm-full' : ''}" onclick="launchExamFromPastBank('ADMISSION','${esc(set.id)}')">▶ পুরো সেট: ${bn(set.totalQuestions)} প্রশ্ন • ${bn(set.durationMin || set.durationMinutes)} মিনিট</button>
     </div>`;
+  }
+
+  // A short timed test from the chosen year: a full year can be 280+ questions and almost 3 hours,
+  // too long for a first try on a phone. QUICK_N questions spread over the year's subjects, same time per question.
+  const QUICK_N = 25;
+  const quickMinutes = set => Math.max(10, Math.round(QUICK_N * (Number(set.durationMin || set.durationMinutes) || QUICK_N) / Math.max(1, set.totalQuestions)));
+  function quick(code) {
+    const found = locate(code);
+    if (!found || !window.Study || typeof window.startQuestionSet !== 'function') return;
+    const { ent, set } = found;
+    const all = (set.questionIds || []).map(id => Study.qById(id)).filter(Boolean);
+    // Round-robin over subjects so a quick test is not all biology
+    const bySubj = new Map();
+    Study.shuffle(all).forEach(q => { const k = q.subjectCode || ''; if (!bySubj.has(k)) bySubj.set(k, []); bySubj.get(k).push(q); });
+    const lists = [...bySubj.values()];
+    const picked = [];
+    for (let i = 0; picked.length < Math.min(QUICK_N, all.length); i++) {
+      const l = lists[i % lists.length];
+      if (l.length) picked.push(l.shift());
+    }
+    window.startQuestionSet({
+      examId: 'CUSTOM',
+      title: `⚡ ছোট পরীক্ষা: ${ent.name} ${yearText(set)} (${bn(picked.length)} প্রশ্ন)`,
+      questions: picked,
+      track: 'ADMISSION',
+      negRate: Number(set.negativeMark) || 0.25,
+      durationMin: quickMinutes(set)
+    });
   }
 
   // Dropdown changes: next level resets to its first item, then onPick(code) redraws the page
@@ -127,7 +156,9 @@
     .adm-info b{font-size:14.5px;color:#064e3b}
     .adm-start{grid-column:1/-1;padding:13px;border:0;border-radius:12px;background:#006a4e;color:#fff;font:800 16px 'Noto Sans Bengali',sans-serif;cursor:pointer}
     .adm-start:hover{background:#004d38}
-    @media (min-width:760px){.adm-pick{grid-template-columns:2fr 1.5fr 1fr}.adm-start{grid-column:auto / span 1;justify-self:start;padding:12px 28px}}
+    .adm-start.adm-full{background:#fff;color:#006a4e;border:2px solid #006a4e}
+    .adm-start.adm-full:hover{background:#ecfdf5}
+    @media (min-width:760px){.adm-pick{grid-template-columns:2fr 1.5fr 1fr}.adm-start{grid-column:auto / span 1;justify-self:start;padding:12px 28px}.adm-start.adm-quick{grid-column:1 / span 2;justify-self:stretch}}
   `;
   const style = document.createElement('style');
   style.textContent = css;
@@ -146,5 +177,5 @@
   }
   const yearLabel = yearText;
 
-  window.AdmPick = { html, bind, current, isYearSet, locate, preset, list, yearLabel };
+  window.AdmPick = { html, bind, current, isYearSet, locate, preset, list, yearLabel, quick };
 })();

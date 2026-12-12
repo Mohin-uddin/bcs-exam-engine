@@ -98,10 +98,10 @@
       <img src="/icon-192.png" class="goal-logo" alt="">
       <h1 class="goal-title">${current ? 'অন্য পরীক্ষা বেছে নিন' : 'আপনি কিসের প্রস্তুতি নিচ্ছেন?'}</h1>
       <p class="goal-sub">একটা বেছে নিন, তাহলে শুধু ওই পরীক্ষার প্রশ্ন আর মডেল টেস্ট দেখাবে। পরে যেকোনো সময় বদলাতে পারবেন।</p>
+      <div class="goal-group">🎓 ভর্তি পরীক্ষা (HSC পাস)</div>
+      <div class="goal-grid">${ADMISSION_CARDS.slice().reverse().map(g => card(g, current)).join('')}</div>
       <div class="goal-group">💼 সরকারি চাকরি</div>
       <div class="goal-grid">${GOALS.map(g => card(g, current)).join('')}</div>
-      <div class="goal-group">🎓 ভর্তি পরীক্ষা (HSC পাস)</div>
-      <div class="goal-grid">${ADMISSION_CARDS.map(g => card(g, current)).join('')}</div>
       ${current ? '<button type="button" class="goal-close" onclick="Goal.close()">বন্ধ করুন</button>' : ''}
     </div>`;
     overlay.hidden = false;

@@ -812,8 +812,7 @@ function startTimer() {
 function startExam() {
   if (examSubmitted) return restartExam();
   if (examStarted) return;
-  // Exams are for registered users (free account): the register / login box opens, then the exam starts
-  if (window.Account && !Account.requireLogin(null, startExam)) return false;
+  // No account needed to start: the free-account offer comes on the result card, when there is a score worth saving
   startTimer();
   Study.toast(`পরীক্ষা শুরু হয়েছে। সময় ${toBnDigits(Math.round(totalExamSeconds / 60))} মিনিট।`);
 }
@@ -1343,6 +1342,13 @@ function submitExam(isAuto = false) {
   }
   const mistakesBtn = document.getElementById('modalMistakesBtn');
   if (mistakesBtn) mistakesBtn.classList.toggle('hidden', wrong === 0);
+  // Not logged in: offer the free account right here, to keep this score and the mistakes
+  const saveBox = document.getElementById('modalSaveBox');
+  if (saveBox) {
+    const guest = window.Account && Account.loaded && !Account.user;
+    saveBox.classList.toggle('hidden', !guest);
+    if (guest && window.Funnel) Funnel.ev('signup_prompt_shown', { tab: 'result' });
+  }
 
   renderExamQuestions();
   renderQuestionPalette();

@@ -481,6 +481,24 @@ async function serverTests() {
         assert.equal(res.headers.get('content-encoding'), 'gzip', url);
       }
     });
+
+    await test('search engines: each exam page has its own title and description; robots.txt and sitemap.xml', async () => {
+      const med = await (await fetch(base + '/medical')).text();
+      assert.match(med, /<title>মেডিকেল ভর্তি প্রশ্ন/);
+      assert.match(med, /<meta name="description" content="[^"]+">/);
+      assert.match(med, /<link rel="canonical" href="[^"]+\/medical">/);
+      assert.equal((med.match(/<title>/g) || []).length, 1);
+      const robots = await (await fetch(base + '/robots.txt')).text();
+      assert.match(robots, /Sitemap: .+\/sitemap\.xml/);
+      assert.match(robots, /Disallow: \/admin/);
+      const map = await (await fetch(base + '/sitemap.xml')).text();
+      for (const p of ['/medical', '/bcs', '/admission']) assert.ok(map.includes(`${p}</loc>`), p);
+    });
+
+    await test('funnel accepts the past-paper answer event', async () => {
+      const res = await fetch(base + '/api/ev', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid: 'testvisitor01', ev: 'past_answer', track: 'ADMISSION_MED' }) });
+      assert.ok(res.status < 300, String(res.status));
+    });
   } finally {
     child.kill();
     fs.rmSync(dir, { recursive: true, force: true });

@@ -28,7 +28,8 @@ const STEPS = [
   { key: 'signup_prompt_shown', labelBn: 'নিবন্ধন / লগইনের বক্স দেখেছেন', group: 'main' },
   { key: 'account', labelBn: 'নিবন্ধন বা লগইন করেছেন', group: 'main' },
   { key: 'tab_past-bank', labelBn: 'বিগত সালের প্রশ্ন খুলেছেন', group: 'main' },
-  { key: 'past_set_open', labelBn: 'কোনো সাল / প্রশ্নসেট বেছেছেন', group: 'main' },
+  { key: 'past_answer', labelBn: 'বিগত প্রশ্নে উত্তর দাগিয়েছেন বা উত্তর দেখেছেন', group: 'main' },
+  { key: 'past_set_open', labelBn: 'অন্য সাল / প্রশ্নসেট বেছেছেন (প্রথম সেট আগে থেকেই খোলা থাকে)', group: 'main' },
   { key: 'tab_exam', labelBn: 'মডেল টেস্ট পাতা খুলেছেন', group: 'main' },
   { key: 'exam_start', labelBn: 'পরীক্ষা শুরু করেছেন', group: 'main' },
   { key: 'exam_submit', labelBn: 'পরীক্ষা জমা দিয়েছেন', group: 'main' },
@@ -39,7 +40,7 @@ const STEPS = [
   { key: 'order_placed', labelBn: 'অর্ডার দিয়েছেন', group: 'buy' },
   { key: 'live_register', labelBn: 'লাইভ পরীক্ষায় নিবন্ধন করেছেন', group: 'other' }
 ];
-const EVENTS = new Set(['landing', 'picker_shown', 'track_chosen', 'screen', 'leave', 'past_set_open', 'exam_start', 'exam_submit',
+const EVENTS = new Set(['landing', 'picker_shown', 'track_chosen', 'screen', 'leave', 'past_set_open', 'past_answer', 'exam_start', 'exam_submit',
   'signup_prompt_shown', 'signup_done', 'login_done', 'locked_click', 'plans_open', 'order_form_open', 'order_placed', 'live_register']);
 const TRACKS = new Set(['BCS', 'PRIMARY', 'NTRCA', 'BANK', 'MINISTRY', 'NON_CADRE', 'NURSING', 'ADMISSION_UNI', 'ADMISSION_MED']);
 const SCREEN_BN = {

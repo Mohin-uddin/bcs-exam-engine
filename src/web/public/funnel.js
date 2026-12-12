@@ -69,6 +69,11 @@
   function hookApp() {
     wrap('switchTab', tab => screenView(String(tab || '')));
     wrap('filterPastBank', () => ev('past_set_open'));
+    // Actually used a past paper (the first set is already open, so picking another is not the only sign)
+    let answered = false;
+    const once = () => { if (!answered) { answered = true; ev('past_answer'); } };
+    wrap('selectPastBankAnswer', once);
+    wrap('togglePastBankAnswerKey', once);
     wrap('startTimer', () => ev('exam_start', { tab: typeof currentExamId !== 'undefined' && currentExamId === 'CUSTOM' ? 'practice' : 'model' }));
     wrap('submitExam', () => { if (typeof examSubmitted !== 'undefined' && !examSubmitted) ev('exam_submit'); });
     // The page opened on a tab already

@@ -1701,7 +1701,7 @@
 
   <!-- Modal: Exam Scorecard -->
   <div id="scorecardModal" class="modal-backdrop fixed inset-0 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-sm">
+    <div class="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-sm" style="max-height:92vh;overflow-y:auto">
       <div class="text-center space-y-1">
         <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/20 text-emerald-700 flex items-center justify-center mb-2">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
@@ -1729,6 +1729,12 @@
         <span class="text-xs text-emerald-700">আপনার অবস্থান</span>
         <div class="text-base font-bold text-emerald-700" id="modalTieBreaker"></div>
         <div class="text-sm text-slate-700 space-y-1" id="modalRankText"></div>
+      </div>
+
+      <div id="modalSaveBox" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-4 space-y-2">
+        <div class="font-bold text-slate-900">💾 এই ফলাফল আর ভুলগুলো হারাতে না চাইলে</div>
+        <div class="text-sm text-slate-700">ফ্রি অ্যাকাউন্ট খুলুন, শুধু নাম, মোবাইল নম্বর আর পাসওয়ার্ড। ভুলগুলো ১ দিন, ৬ দিন পরে নিজে থেকে রিভিশনে ফিরে আসবে। কোনো টাকা লাগে না।</div>
+        <button type="button" onclick="Account.openLogin(null, () => document.getElementById('modalSaveBox').classList.add('hidden'), { save: true, mode: 'register' })" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-sm transition">🎁 ফ্রি অ্যাকাউন্ট খুলে ফলাফল সেভ করুন</button>
       </div>
 
       <!-- 🎲 50:50 Guess Elimination Profit/Loss Analysis -->

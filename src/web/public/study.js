@@ -376,7 +376,6 @@
       toast('এই শর্তে কোনো প্রশ্ন পাওয়া যায়নি।');
       return;
     }
-    if (window.Account && !Account.requireLogin(null, () => startPractice({ title, list, track, neg, minutes }))) return;
     window.startQuestionSet({
       examId: 'CUSTOM',
       title,
@@ -672,12 +671,12 @@
     const draw = code => {
       box.innerHTML = AdmPick.html(code);
       AdmPick.bind(box, draw);
-      const btn = box.querySelector('.adm-start');
+      const btn = box.querySelector('.adm-start:not(.adm-quick)');
       const id = btn && (btn.getAttribute('onclick').match(/'([^']+)'\)$/) || [])[1];
       if (btn && id) {
         btn.removeAttribute('onclick');
         const free = !isLockedSet(id);
-        btn.textContent = free ? '▶ এই সালের পরীক্ষা শুরু করুন (ফ্রি)' : '🔒 এই সাল প্যাকেজে • দেখুন';
+        if (!free) btn.textContent = '🔒 এই সাল প্যাকেজে • দেখুন';
         btn.addEventListener('click', () => startSet('ADMISSION', id));
       }
     };
@@ -748,7 +747,7 @@
       ${!user && window.Account && Account.loaded ? `
       <div class="home-join">
         <span class="home-join-ic">🎁</span>
-        <span class="home-join-text"><b>ফ্রি অ্যাকাউন্ট খুলুন</b><span>পরীক্ষা দিতে, ফলাফল আর ভুল খাতা রাখতে অ্যাকাউন্ট লাগবে। ৩০ সেকেন্ডে হয়ে যাবে।</span></span>
+        <span class="home-join-text"><b>ফ্রি অ্যাকাউন্ট খুলুন</b><span>অ্যাকাউন্ট ছাড়াই পরীক্ষা দিতে পারবেন। ফ্রি অ্যাকাউন্ট খুললে ফলাফল আর ভুল খাতা ফোন বদলালেও থাকবে। ৩০ সেকেন্ড লাগে।</span></span>
         <span class="home-join-btns">
           <button type="button" class="home-join-main" onclick="Account.openLogin('মোবাইল নম্বর আর একটা পাসওয়ার্ড দিন, ব্যস।', null, {mode:'register'})">নিবন্ধন করুন</button>
           <button type="button" class="home-join-alt" onclick="Account.openLogin(null, null, {mode:'login'})">লগইন</button>
@@ -789,7 +788,7 @@
       ${!user && window.Account && Account.loaded ? `
       <div class="home-join">
         <span class="home-join-ic">🎁</span>
-        <span class="home-join-text"><b>ফ্রি অ্যাকাউন্ট খুলুন</b><span>পরীক্ষা দিতে, ফলাফল আর ভুল খাতা রাখতে অ্যাকাউন্ট লাগবে। ৩০ সেকেন্ডে হয়ে যাবে।</span></span>
+        <span class="home-join-text"><b>ফ্রি অ্যাকাউন্ট খুলুন</b><span>অ্যাকাউন্ট ছাড়াই পরীক্ষা দিতে পারবেন। ফ্রি অ্যাকাউন্ট খুললে ফলাফল আর ভুল খাতা ফোন বদলালেও থাকবে। ৩০ সেকেন্ড লাগে।</span></span>
         <span class="home-join-btns">
           <button type="button" class="home-join-main" onclick="Account.openLogin('মোবাইল নম্বর আর একটা পাসওয়ার্ড দিন, ব্যস।', null, {mode:'register'})">নিবন্ধন করুন</button>
           <button type="button" class="home-join-alt" onclick="Account.openLogin(null, null, {mode:'login'})">লগইন</button>
@@ -1046,7 +1045,7 @@
 
   function setTrack(track) {
     setSetting('track', track);
-    toast(`লক্ষ্য: ${TRACK_BN[track]}`);
+    toast(`লক্ষ্য: ${trackLabel(track)}`);
     homeTrackPickerOpen = false;
     renderHome();
   }
