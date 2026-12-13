@@ -713,7 +713,7 @@
         what: `হুবহু ${track === 'PRIMARY' ? 'DPE' : 'BPSC'} ফরম্যাটের প্রশ্নপত্র ও OMR শিট। ছবি তুললেই নম্বর`,
         go: `window.open('/print?track=${track || 'BCS'}','_blank')` }] : []),
       ...(hasLive ? [{ ic: '🏆', c: 'gold', name: 'সাপ্তাহিক লাইভ পরীক্ষা', pain: 'সারা দেশে আপনি কততম?',
-        what: `${liveWhen}, পরীক্ষা শেষেই মেধা তালিকা`, go: "location.href='/live'" }] : []),
+        what: `${liveWhen} থেকে ২৪ ঘণ্টা, নিজের সুবিধামতো সময়ে দিন • পরে সারা দেশের মেধা তালিকা`, go: "location.href='/live'" }] : []),
       { ic: '📊', c: 'purple', name: 'পাস করবেন কিনা আগেই জানুন', pain: 'কোন বিষয়ে পিছিয়ে আছেন?',
         what: isAdmission ? 'প্রতিটা পরীক্ষার পরে বিষয়ভিত্তিক হিসাব, কোথায় বেশি পড়তে হবে' : 'দুর্বল বিষয় আর গত বছরের কাট-মার্কের সাথে আপনার নম্বরের তুলনা', go: "switchTab('analytics')" },
       // Confusing pairs are job-exam general knowledge: not for admission students
