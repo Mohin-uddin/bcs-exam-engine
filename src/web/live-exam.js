@@ -22,6 +22,10 @@ const { isAdmin } = require('./admin-auth');
 
 const DATA_FILE = process.env.LIVE_DATA_FILE || path.join(__dirname, '..', '..', 'data', 'live-exams.json');
 const SUBMIT_GRACE_SEC = 90; // network slack for auto-submit at the final second
+// Weekly exams stay open to join for a day: anyone can start between the start time and this many
+// minutes later and gets the full time from their own start. The merit list comes when the last
+// possible sitting ends. (With a few visitors a day, almost nobody is free at one fixed hour.)
+const WEEKLY_JOIN_WINDOW_MIN = 24 * 60;
 
 const TRACK_META = {
   BCS: { labelBn: 'বিসিএস প্রিলিমিনারি', orgBn: 'বাংলাদেশ সরকারি কর্ম কমিশন (BPSC)', negativeMark: 0.5 },
@@ -50,6 +54,17 @@ const WEEKLY_TRACKS = {
   ADMISSION_MED: { questions: 100, durationMin: 60 }
 };
 const isMedicalSet = e => e.admTarget === 'medical' || /মেডিকেল|ডেন্টাল|AFMC/.test(`${e.unitBn || ''}`);
+
+const bnNum = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+// "শনিবার ১৯ ডিসেম্বর রাত ৯:০০" in Bangladesh time
+function dhakaTimeBn(iso) {
+  const d = new Date(Date.parse(iso) + DHAKA_OFFSET_MS);
+  const MONTH_BN = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+  const h = d.getUTCHours();
+  const part = h < 5 ? 'রাত' : h < 12 ? 'সকাল' : h < 16 ? 'দুপুর' : h < 18 ? 'বিকাল' : h < 20 ? 'সন্ধ্যা' : 'রাত';
+  const h12 = h % 12 || 12;
+  return `${WEEKDAY_BN[d.getUTCDay()]} ${bnNum(d.getUTCDate())} ${MONTH_BN[d.getUTCMonth()]} ${part} ${bnNum(h12)}:${bnNum(String(d.getUTCMinutes()).padStart(2, '0'))}`;
+}
 
 const STORE_KEY = 'live-exams';
 const DHAKA_OFFSET_MS = 6 * 3600000; // Bangladesh has no daylight saving
@@ -216,7 +231,10 @@ function createLiveExamEngine({ availableExams, sampleQuestions, store = null, c
     // An exam the admin moved to a date of their own stays until it has ended
     const moved = mine.find(e => e.movedByAdmin && !e.cancelled && phaseOf(e) !== 'ENDED');
     if (moved) return moved;
-    const startMs = nextWeeklyStart(cfg, Date.now(), durationMin);
+    // This week's exam stays current until its join window has closed (Friday's exam on Saturday morning)
+    const openMin = durationMin + WEEKLY_JOIN_WINDOW_MIN;
+    let startMs = nextWeeklyStart(cfg, Date.now(), openMin);
+    if (startMs - 7 * 86400000 + openMin * 60000 > Date.now()) startMs -= 7 * 86400000;
     const weekKey = new Date(startMs + DHAKA_OFFSET_MS).toISOString().slice(0, 10);
     // A cancelled weekly exam counts too: admin cancelled this week on purpose
     const same = mine.filter(e => e.weekKey === weekKey);
@@ -276,16 +294,27 @@ function createLiveExamEngine({ availableExams, sampleQuestions, store = null, c
     return { loggedIn: true, premium, freeLimit: cfg.freeLimit, used, left: premium ? null : Math.max(0, cfg.freeLimit - used) };
   }
 
+  // Minutes after the start during which a candidate may still begin (0 = everyone at the same time)
+  const windowOf = exam => (typeof exam.joinWindowMin === 'number' ? exam.joinWindowMin : exam.auto ? WEEKLY_JOIN_WINDOW_MIN : 0);
+  const joinUntilMs = exam => Date.parse(exam.startAt) + windowOf(exam) * 60000;
+  // When the last possible sitting ends: results and the merit list are published then
+  const closeMs = exam => joinUntilMs(exam) + exam.durationMin * 60000;
+  // This candidate's own end: full time from their own start, never past the close
+  function deadlineMs(exam, c) {
+    const start = Date.parse(exam.startAt);
+    if (!windowOf(exam) || !c || !c.startedAt) return start + exam.durationMin * 60000;
+    return Math.min(Date.parse(c.startedAt) + exam.durationMin * 60000, closeMs(exam));
+  }
+
   function phaseOf(exam, now = Date.now()) {
     if (exam.cancelled) return 'CANCELLED';
     const start = Date.parse(exam.startAt);
-    const end = start + exam.durationMin * 60000;
     if (now < start) return 'UPCOMING';
-    if (now < end) return 'LIVE';
+    if (now < closeMs(exam)) return 'LIVE';
     return 'ENDED';
   }
 
-  const endAtOf = exam => new Date(Date.parse(exam.startAt) + exam.durationMin * 60000).toISOString();
+  const endAtOf = exam => new Date(closeMs(exam)).toISOString();
 
   function maskPhone(phone) {
     if (!phone) return '';
@@ -306,7 +335,11 @@ function createLiveExamEngine({ availableExams, sampleQuestions, store = null, c
       durationMin: exam.durationMin,
       negativeMark: exam.negativeMark,
       totalQuestions: exam.questionIds.length,
-      noticeBn: exam.noticeBn || '',
+      noticeBn: exam.auto && windowOf(exam)
+        ? `যেকোনো সময় শুরু করুন: ${dhakaTimeBn(exam.startAt)} থেকে ${dhakaTimeBn(new Date(joinUntilMs(exam)).toISOString())} পর্যন্ত। শুরু করার পর পুরো ${bnNum(exam.durationMin)} মিনিট পাবেন। সবার পরীক্ষা শেষ হলেই উত্তর ও মেধা তালিকা প্রকাশ হবে।`
+        : exam.noticeBn || '',
+      joinWindowMin: windowOf(exam),
+      joinUntil: windowOf(exam) ? new Date(joinUntilMs(exam)).toISOString() : null,
       phase: phaseOf(exam),
       weekly: Boolean(exam.auto),
       weeklyTrack: exam.auto ? weeklyTrackOf(exam) : null
@@ -625,6 +658,7 @@ function createLiveExamEngine({ availableExams, sampleQuestions, store = null, c
 
     if (action === 'register' && method === 'POST') {
       if (phase === 'ENDED') return fail(res, 409, 'ENDED', 'পরীক্ষা শেষ হয়ে গেছে, এখন নিবন্ধন করা যাবে না।'), true;
+      if (windowOf(exam) && Date.now() > joinUntilMs(exam)) return fail(res, 409, 'JOIN_CLOSED', 'এই পরীক্ষা শুরু করার সময় শেষ, পরের সপ্তাহের পরীক্ষায় নিবন্ধন করুন।'), true;
       const name = String(body.name || '').trim().slice(0, 80);
       const phone = String(body.phone || '').replace(/[^\d+]/g, '').slice(0, 15);
       if (name.length < 2) return fail(res, 400, 'BAD_NAME', 'আপনার পূর্ণ নাম লিখুন।'), true;
@@ -671,7 +705,9 @@ function createLiveExamEngine({ availableExams, sampleQuestions, store = null, c
         roll: candidate.roll,
         name: candidate.name,
         submitted: Boolean(candidate.submittedAt),
-        submittedAt: candidate.submittedAt || null
+        submittedAt: candidate.submittedAt || null,
+        startedAt: candidate.startedAt || null,
+        deadlineAt: candidate.startedAt ? new Date(deadlineMs(exam, candidate)).toISOString() : null
       };
       if (candidate.result) out.result = candidate.result;
       if (phase === 'ENDED' && candidate.result) {
@@ -686,6 +722,12 @@ function createLiveExamEngine({ availableExams, sampleQuestions, store = null, c
       if (phase === 'UPCOMING') return fail(res, 403, 'NOT_STARTED', 'পরীক্ষা এখনো শুরু হয়নি।', { exam: publicExam(exam) }), true;
       if (phase === 'ENDED') return fail(res, 410, 'ENDED', 'পরীক্ষার সময় শেষ।', { exam: publicExam(exam) }), true;
       if (candidate.submittedAt) return fail(res, 409, 'ALREADY_SUBMITTED', 'আপনি ইতিমধ্যে উত্তরপত্র জমা দিয়েছেন।', { exam: publicExam(exam) }), true;
+      if (!candidate.startedAt && windowOf(exam) && Date.now() > joinUntilMs(exam)) {
+        return fail(res, 410, 'JOIN_CLOSED', 'এই পরীক্ষা শুরু করার সময় শেষ। ফলাফল ও মেধা তালিকা শিগগিরই প্রকাশ হবে, পরের সপ্তাহের পরীক্ষায় অংশ নিন।', { exam: publicExam(exam) }), true;
+      }
+      if (candidate.startedAt && Date.now() > deadlineMs(exam, candidate)) {
+        return fail(res, 410, 'ENDED', 'আপনার পরীক্ষার সময় শেষ।', { exam: publicExam(exam) }), true;
+      }
       if (!candidate.startedAt) {
         // The free limit is counted per account. While the app is free for all (isPremium(null) is true)
         // a visitor without an account may sit too: the secret candidate token is the proof of the seat.
@@ -706,7 +748,7 @@ function createLiveExamEngine({ availableExams, sampleQuestions, store = null, c
       send(res, 200, {
         status: 'SUCCESS',
         exam: publicExam(exam),
-        candidate: { roll: candidate.roll, name: candidate.name },
+        candidate: { roll: candidate.roll, name: candidate.name, deadlineAt: new Date(deadlineMs(exam, candidate)).toISOString() },
         questions,
         draftAnswers: candidate.draftAnswers || {}
       });
@@ -714,7 +756,7 @@ function createLiveExamEngine({ availableExams, sampleQuestions, store = null, c
     }
 
     if (action === 'answers' && method === 'POST') {
-      if (phase !== 'LIVE' || candidate.submittedAt) return fail(res, 409, 'CLOSED', 'এখন উত্তর সংরক্ষণ করা যাবে না।'), true;
+      if (phase !== 'LIVE' || candidate.submittedAt || Date.now() > deadlineMs(exam, candidate) + SUBMIT_GRACE_SEC * 1000) return fail(res, 409, 'CLOSED', 'এখন উত্তর সংরক্ষণ করা যাবে না।'), true;
       candidate.draftAnswers = normalizeAnswers(exam, body.answers);
       save();
       send(res, 200, { status: 'SUCCESS' });
@@ -725,13 +767,15 @@ function createLiveExamEngine({ availableExams, sampleQuestions, store = null, c
       if (candidate.submittedAt) return fail(res, 409, 'ALREADY_SUBMITTED', 'আপনি ইতিমধ্যে উত্তরপত্র জমা দিয়েছেন।'), true;
       const now = Date.now();
       const startMs = Date.parse(exam.startAt);
-      const endMs = startMs + exam.durationMin * 60000;
+      const endMs = deadlineMs(exam, candidate);
       if (now < startMs) return fail(res, 403, 'NOT_STARTED', 'পরীক্ষা এখনো শুরু হয়নি।'), true;
       if (now > endMs + SUBMIT_GRACE_SEC * 1000) return fail(res, 410, 'ENDED', 'জমা দেওয়ার সময় শেষ হয়ে গেছে।'), true;
 
       const answers = normalizeAnswers(exam, body.answers || candidate.draftAnswers);
-      // Time is measured on the server from the official start, like a real exam hall
-      const timeTakenSec = Math.max(1, Math.min(exam.durationMin * 60, Math.round((now - startMs) / 1000)));
+      // Time is measured on the server: from the official start, or from the candidate's own start
+      // when the exam can be joined any time in a window
+      const fromMs = windowOf(exam) && candidate.startedAt ? Date.parse(candidate.startedAt) : startMs;
+      const timeTakenSec = Math.max(1, Math.min(exam.durationMin * 60, Math.round((now - fromMs) / 1000)));
       candidate.answers = answers;
       candidate.submittedAt = new Date(now).toISOString();
       candidate.result = { ...scoreAnswers(exam, answers), timeTakenSec, totalQuestions: exam.questionIds.length };

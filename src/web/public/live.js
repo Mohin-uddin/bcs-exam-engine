@@ -115,11 +115,13 @@
     const badge = { LIVE: 'চলছে', UPCOMING: 'আসন্ন', ENDED: 'সমাপ্ত' }[phase];
     let timerHtml = '';
     if (phase === 'UPCOMING') timerHtml = `<div class="countdown" data-countdown="${e.startAt}" data-label="শুরু হতে বাকি">শুরু হতে বাকি ${fmtCountdown(Date.parse(e.startAt) - now())}</div>`;
-    if (phase === 'LIVE') timerHtml = `<div class="countdown" data-countdown="${e.endAt}" data-label="শেষ হতে বাকি">শেষ হতে বাকি ${fmtCountdown(Date.parse(e.endAt) - now())}</div>`;
+    const joinOpen = e.joinUntil && Date.parse(e.joinUntil) > now();
+    if (phase === 'LIVE' && joinOpen) timerHtml = `<div class="countdown" data-countdown="${e.joinUntil}" data-label="শুরু করা যাবে আর">শুরু করা যাবে আর ${fmtCountdown(Date.parse(e.joinUntil) - now())}</div>`;
+    else if (phase === 'LIVE') timerHtml = `<div class="countdown" data-countdown="${e.endAt}" data-label="${e.joinUntil ? 'ফলাফল প্রকাশ হতে বাকি' : 'শেষ হতে বাকি'}">${e.joinUntil ? 'ফলাফল প্রকাশ হতে বাকি' : 'শেষ হতে বাকি'} ${fmtCountdown(Date.parse(e.endAt) - now())}</div>`;
 
     const hallUrl = `/exam-hall?live=${encodeURIComponent(e.id)}`;
     const buttons = [];
-    if (phase !== 'ENDED' && !reg) buttons.push(`<button class="btn primary" data-register="${e.id}">নিবন্ধন করুন</button>`);
+    if (phase !== 'ENDED' && !reg && (!e.joinUntil || joinOpen || phase === 'UPCOMING')) buttons.push(`<button class="btn primary" data-register="${e.id}">${phase === 'LIVE' ? 'নিবন্ধন করে এখনই শুরু করুন' : 'নিবন্ধন করুন'}</button>`);
     if (phase === 'LIVE' && reg) buttons.push(`<a class="btn danger" href="${hallUrl}">পরীক্ষার হলে প্রবেশ করুন →</a>`);
     if (phase === 'UPCOMING' && reg) buttons.push(`<a class="btn ghost" href="${hallUrl}">পরীক্ষার হল (অপেক্ষা করুন)</a>`);
     if (phase === 'ENDED') {

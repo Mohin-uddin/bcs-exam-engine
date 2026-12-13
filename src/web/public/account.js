@@ -204,7 +204,7 @@
     const box = modal(`
       <h3>${opts.save ? '💾 আপনার অগ্রগতি সেভ রাখুন' : opts.welcome ? '🦌 সোনার হরিণে স্বাগতম' : 'লগইন / নতুন অ্যাকাউন্ট'}</h3>
       ${opts.save ? `<div class="acc-welcome"><span style="font-size:22px">🎁</span><span><b>রেজিস্ট্রেশন একদম ফ্রি, ৩০ সেকেন্ড লাগবে</b>ফ্রি অ্যাকাউন্ট খুললে আপনার পরীক্ষার ফলাফল, ভুল খাতা আর অগ্রগতি সেভ থাকবে, ফোন বা কম্পিউটার যেখান থেকেই খুলুন।${reasonBn ? ` ${esc(reasonBn)}` : ''}</span></div>` : ''}
-      ${opts.welcome ? `<div class="acc-welcome"><span style="font-size:22px">🎁</span><span><b>ফ্রি অ্যাকাউন্ট খুলুন, ৩০ সেকেন্ড লাগবে</b>পরীক্ষা দিতে, ফলাফল আর ভুল খাতা রাখতে অ্যাকাউন্ট লাগবে। ফোন ও কম্পিউটারে একই অগ্রগতি পাবেন।</span></div>` : ''}
+      ${opts.welcome ? `<div class="acc-welcome"><span style="font-size:22px">🎁</span><span><b>ফ্রি অ্যাকাউন্ট খুলুন, ৩০ সেকেন্ড লাগবে</b>অ্যাকাউন্ট ছাড়াই পরীক্ষা দিতে পারবেন। অ্যাকাউন্ট খুললে ফলাফল আর ভুল খাতা সেভ থাকবে, ফোন ও কম্পিউটারে একই অগ্রগতি পাবেন।</span></div>` : ''}
       ${opts.welcome || opts.save ? '' : `<div class="acc-sub">${esc(reasonBn || 'মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে লগইন করুন। ওয়েবসাইট ও অ্যাপে একই অ্যাকাউন্ট চলবে।')}</div>`}
       <div class="acc-tabs"><button type="button" data-mode="register">নতুন অ্যাকাউন্ট</button><button type="button" data-mode="login" class="on">আগে থেকে আছে: লগইন</button></div>
       <form>

@@ -391,7 +391,10 @@ async function serverTests() {
       // Friday 9 PM Dhaka of this week (the default slot)
       const { createLiveExamEngine } = require('../src/web/live-exam');
       const probe = createLiveExamEngine({ availableExams: [], sampleQuestions: [] });
-      const startMs = probe.nextWeeklyStart({ weekday: 5, hour: 21, minute: 0 }, Date.now(), 60);
+      // This week's exam stays current through its 24-hour join window
+      const openMin = 60 + 24 * 60;
+      let startMs = probe.nextWeeklyStart({ weekday: 5, hour: 21, minute: 0 }, Date.now(), openMin);
+      if (startMs - 7 * 86400000 + openMin * 60000 > Date.now()) startMs -= 7 * 86400000;
       const weekKey = new Date(startMs + 6 * 3600000).toISOString().slice(0, 10);
       const legacy = { id: 'lx_legacy', auto: true, weekKey, title: 'পুরনো', track: 'ADMISSION', weeklyTrack: 'ADMISSION', setId: set.id, setCode: 'ক',
         questionIds: set.questionIds, startAt: new Date(startMs).toISOString(), durationMin: 60, negativeMark: 0.25, createdAt: new Date().toISOString(),
@@ -404,6 +407,49 @@ async function serverTests() {
       const engine = fresh({ availableExams: seed.availableExams, sampleQuestions: seed.sampleQuestions });
       const uni = engine._state().exams.filter(e => e.auto && (e.weeklyTrack === 'ADMISSION_UNI' || e.weeklyTrack === 'ADMISSION') && e.weekKey === weekKey);
       assert.deepEqual(uni.map(e => e.id), ['lx_legacy'], 'one university exam this week: the one with the registration');
+      fs.rmSync(file, { force: true });
+    });
+
+    await test('weekly live exam can be started any time in its 24-hour window; each sitting gets the full time; merit after the window', async () => {
+      const { Readable } = require('node:stream');
+      const file = path.join(os.tmpdir(), `live-window-${Date.now()}.json`);
+      const seed = require('../src/web/seed-data');
+      const set = seed.availableExams.find(e => e.examTrack === 'BCS' && e.questionIds && e.questionIds.length);
+      const mk = (id, hoursAgo) => ({ id, auto: true, weekKey: `w-${id}`, title: id, track: 'BCS', weeklyTrack: 'BCS_OLD', setId: set.id, setCode: 'ক',
+        questionIds: set.questionIds.slice(0, 10), startAt: new Date(Date.now() - hoursAgo * 3600000).toISOString(), durationMin: 60, negativeMark: 0.5,
+        createdAt: new Date().toISOString(), nextRoll: 100001, candidates: [] });
+      fs.writeFileSync(file, JSON.stringify({ exams: [mk('lx_open', 3), mk('lx_closed', 24.5)], weekly: {} }));
+      delete require.cache[require.resolve('../src/web/live-exam')];
+      process.env.LIVE_DATA_FILE = file;
+      const { createLiveExamEngine } = require('../src/web/live-exam');
+      const engine = createLiveExamEngine({ availableExams: seed.availableExams, sampleQuestions: seed.sampleQuestions, isPremium: () => true });
+      const hit = async (method, url, body) => {
+        const req = Readable.from(body ? [JSON.stringify(body)] : []);
+        Object.assign(req, { method, headers: {}, url });
+        let status = 0; let out = '';
+        const res = { writeHead: c => { status = c; }, setHeader() {}, end: d => { out = d; } };
+        const u = new URL(url, 'http://x');
+        await engine.handle(req, res, u.pathname, u.searchParams);
+        return { status, json: JSON.parse(out || '{}') };
+      };
+      // Started 3 hours ago: still open, anyone can join and gets a full hour from their own start
+      const info = await hit('GET', '/api/live/exams/lx_open');
+      assert.equal(info.json.exam.phase, 'LIVE');
+      assert.ok(info.json.exam.joinUntil, 'join window shown');
+      const reg = await hit('POST', '/api/live/exams/lx_open/register', { name: 'Late', phone: '01811111111' });
+      assert.equal(reg.status, 200, JSON.stringify(reg.json));
+      const paper = await hit('GET', `/api/live/exams/lx_open/paper?token=${reg.json.candidate.token}`);
+      assert.equal(paper.status, 200, JSON.stringify(paper.json));
+      const left = Date.parse(paper.json.candidate.deadlineAt) - Date.now();
+      assert.ok(left > 59 * 60000 && left <= 60 * 60000, `full hour from own start (${left})`);
+      const sub = await hit('POST', '/api/live/exams/lx_open/submit', { token: reg.json.candidate.token, answers: {} });
+      assert.equal(sub.status, 200, JSON.stringify(sub.json));
+      assert.ok(sub.json.result.timeTakenSec < 60, 'time counted from own start');
+      // Merit list waits for the window to close
+      assert.equal((await hit('GET', `/api/live/exams/lx_open/merit?token=${reg.json.candidate.token}`)).status, 403);
+      // Started 24.5 hours ago: joining closed, results not out yet (last sittings still running)
+      const late = await hit('POST', '/api/live/exams/lx_closed/register', { name: 'Too Late', phone: '01822222222' });
+      assert.equal(late.json.code, 'JOIN_CLOSED');
       fs.rmSync(file, { force: true });
     });
 
@@ -480,6 +526,24 @@ async function serverTests() {
         assert.equal(res.status, 200, url);
         assert.equal(res.headers.get('content-encoding'), 'gzip', url);
       }
+    });
+
+    await test('search engines: each exam page has its own title and description; robots.txt and sitemap.xml', async () => {
+      const med = await (await fetch(base + '/medical')).text();
+      assert.match(med, /<title>মেডিকেল ভর্তি প্রশ্ন/);
+      assert.match(med, /<meta name="description" content="[^"]+">/);
+      assert.match(med, /<link rel="canonical" href="[^"]+\/medical">/);
+      assert.equal((med.match(/<title>/g) || []).length, 1);
+      const robots = await (await fetch(base + '/robots.txt')).text();
+      assert.match(robots, /Sitemap: .+\/sitemap\.xml/);
+      assert.match(robots, /Disallow: \/admin/);
+      const map = await (await fetch(base + '/sitemap.xml')).text();
+      for (const p of ['/medical', '/bcs', '/admission']) assert.ok(map.includes(`${p}</loc>`), p);
+    });
+
+    await test('funnel accepts the past-paper answer event', async () => {
+      const res = await fetch(base + '/api/ev', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid: 'testvisitor01', ev: 'past_answer', track: 'ADMISSION_MED' }) });
+      assert.ok(res.status < 300, String(res.status));
     });
   } finally {
     child.kill();

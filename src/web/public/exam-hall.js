@@ -589,11 +589,13 @@
     document.getElementById('pIns').innerHTML = `<b>বিশেষ দ্রষ্টব্য:</b> প্রতিটি প্রশ্নের মান ১। ${exam.negativeMark > 0 ? `প্রতিটি ভুল উত্তরের জন্য <b>${neg} নম্বর কাটা যাবে</b>।` : 'ভুল উত্তরের জন্য নম্বর কাটা যাবে না।'} সঠিক উত্তরের জন্য উত্তরপত্রে সংশ্লিষ্ট বৃত্তটি কালো বলপয়েন্ট কলম দিয়ে সম্পূর্ণ ভরাট করুন। একটি প্রশ্নের একাধিক বৃত্ত ভরাট করলে উত্তরটি ভুল বলে গণ্য হবে।`;
     document.getElementById('startSetTitle').textContent = `${exam.title} • ${bn(exam.totalQuestions)}টি প্রশ্ন • ${liveTime(exam.startAt)}`;
     document.querySelector('#startOverlay .rules').innerHTML = `
-      <li>মোট ${bn(exam.totalQuestions)}টি প্রশ্ন, সময় ${bn(exam.durationMin)} মিনিট। পরীক্ষা শেষ হবে <b>${liveTime(exam.endAt)}</b>; তখন উত্তরপত্র স্বয়ংক্রিয়ভাবে জমা হবে।</li>
+      <li>${exam.joinUntil
+        ? `মোট ${bn(exam.totalQuestions)}টি প্রশ্ন। <b>${liveTime(exam.joinUntil)}</b> পর্যন্ত যেকোনো সময় শুরু করতে পারবেন; শুরু করার পর পুরো ${bn(exam.durationMin)} মিনিট পাবেন, সময় শেষ হলে উত্তরপত্র নিজে থেকে জমা হবে।`
+        : `মোট ${bn(exam.totalQuestions)}টি প্রশ্ন, সময় ${bn(exam.durationMin)} মিনিট। পরীক্ষা শেষ হবে <b>${liveTime(exam.endAt)}</b>; তখন উত্তরপত্র স্বয়ংক্রিয়ভাবে জমা হবে।`}</li>
       <li>উত্তর শুধু ডান পাশের <b>উত্তরপত্রে</b> বৃত্ত ভরাট করে দিতে হবে। প্রতিটি ভরাট সাথে সাথে সার্ভারে সংরক্ষিত হয়।</li>
       <li>প্রশ্নপত্রের অপশনে ক্লিক করলে শুধু খসড়া টিক পড়বে, এটি নম্বরে গণ্য হবে না।</li>
       <li>${exam.negativeMark > 0 ? `প্রতিটি ভুল উত্তরে ${neg} নম্বর কাটা যাবে। ` : ''}একাধিক বৃত্ত ভরাট = ভুল। উত্তরপত্র একবারই জমা দেওয়া যাবে।</li>
-      <li>পরীক্ষা শেষ হওয়ার সাথে সাথে ফলাফল ও মেধা তালিকা প্রকাশ হবে।</li>`;
+      <li>${exam.joinUntil ? `সবার পরীক্ষা শেষ হলে (${liveTime(exam.endAt)}) ফলাফল ও মেধা তালিকা প্রকাশ হবে।` : 'পরীক্ষা শেষ হওয়ার সাথে সাথে ফলাফল ও মেধা তালিকা প্রকাশ হবে।'}</li>`;
     updateSetCodeUI();
   }
 
@@ -640,9 +642,13 @@
       };
       waitTick();
       liveWaitId = setInterval(waitTick, 1000);
+    } else if (data.exam.joinUntil && !me.startedAt && Date.parse(data.exam.joinUntil) <= liveNow()) {
+      // Joinable window over: results come when the last sittings end
+      btnStart.disabled = true;
+      btnStart.textContent = `শুরু করার সময় শেষ • ফলাফল ${liveTime(data.exam.endAt)}`;
     } else {
       btnStart.disabled = false;
-      btnStart.textContent = 'পরীক্ষা শুরু করুন';
+      btnStart.textContent = me.startedAt ? 'পরীক্ষা চালিয়ে যান' : 'পরীক্ষা শুরু করুন';
     }
   }
 
@@ -664,7 +670,8 @@
 
       examRunning = true;
       document.getElementById('btnSubmit').disabled = false;
-      const endMs = Date.parse(data.exam.endAt);
+      // Own deadline when the exam can be joined any time in a window, else the common end
+      const endMs = Date.parse((data.candidate && data.candidate.deadlineAt) || data.exam.endAt);
       const tickLive = () => {
         remainingSec = Math.max(0, Math.round((endMs - liveNow()) / 1000));
         updateTimerUI();
@@ -678,7 +685,7 @@
       timerId = setInterval(tickLive, 1000);
     } catch (e) {
       btnStart.disabled = false;
-      if (['ALREADY_SUBMITTED', 'ENDED', 'NOT_STARTED'].includes(e.code)) return refreshLive();
+      if (['ALREADY_SUBMITTED', 'ENDED', 'NOT_STARTED', 'JOIN_CLOSED'].includes(e.code)) return refreshLive();
       // Login / subscription happen on the main site, which opens the right dialog
       if (e.code === 'LOGIN_REQUIRED' || e.code === 'PREMIUM_REQUIRED') {
         alert(e.message);
